@@ -10,6 +10,7 @@ round-tripping to happen to work.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -63,6 +64,40 @@ def save_run(
             handle.write(json.dumps(_record_to_dict(record)) + "\n")
             count += 1
     return count
+
+
+def save_metadata(output_dir: Path, metadata: ComparisonRunMetadata) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "metadata.json").write_text(
+        json.dumps(asdict(metadata), indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def save_summary(output_dir: Path, summary: ComparisonRunSummary) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "summary.json").write_text(
+        json.dumps(asdict(summary), indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def append_record(output_dir: Path, record: ComparisonRecord) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    with (output_dir / "results.jsonl").open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_record_to_dict(record)) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def load_completed_keys(results_path: Path) -> set[tuple[str, int, str]]:
+    if not results_path.exists():
+        return set()
+
+    return {
+        (record.paper_id, record.question_index, record.implementation)
+        for record in load_results(results_path)
+    }
 
 
 def load_results(path: Path) -> Iterator[ComparisonRecord]:

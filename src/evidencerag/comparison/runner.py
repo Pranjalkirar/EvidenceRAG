@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from statistics import mean
-from typing import Literal, Mapping, Optional, Protocol, Sequence
+from typing import Callable, Literal, Mapping, Optional, Protocol, Sequence
 
 from evidencerag.chunking.evidence_map import EvidenceChunkMapping
 from evidencerag.chunking.schema import Chunk
@@ -71,6 +71,7 @@ class ComparisonConfig:
     top_k: int
     candidate_depth: int
     max_questions: Optional[int] = None
+    max_new_tokens: int = 64
 
 
 def _as_retrieval_results(chunk_ids: Sequence[str], retriever_name: str) -> list[RetrievalResult]:
@@ -143,6 +144,9 @@ def run_comparison(
     evidence_mappings_by_paper: Mapping[str, Sequence[EvidenceChunkMapping]],
     pipelines: Mapping[str, QuestionPipeline],
     config: ComparisonConfig,
+    *,
+    skip_keys: Optional[set[tuple[str, int, str]]] = None,
+    on_record: Optional[Callable[[ComparisonRecord], None]] = None,
 ) -> tuple[list[ComparisonRecord], ComparisonRunSummary]:
     """Run every implementation in `pipelines` (keyed by implementation
     name, e.g. `{"custom": custom_pipeline}` or
@@ -173,6 +177,7 @@ def run_comparison(
         raise ValueError("run_comparison requires at least one implementation in `pipelines`")
 
     chunk_by_id = {chunk.chunk_id: chunk for chunk in chunks}
+    skip_keys = skip_keys or set()
 
     records: list[ComparisonRecord] = []
     n_questions_seen = 0
@@ -191,22 +196,28 @@ def run_comparison(
             gold = gold_by_question[q_idx]
 
             for implementation, pipeline in pipelines.items():
+                key = (paper.paper_id, q_idx, implementation)
+                if key in skip_keys:
+                    continue
+
                 stage = pipeline.run_question(question.question_text)
-                records.append(
-                    _score_one(
-                        implementation=implementation,
-                        paper=paper,
-                        gold=gold,
-                        stage=stage,
-                        config=config,
-                        chunk_by_id=chunk_by_id,
-                    )
+                record = _score_one(
+                    implementation=implementation,
+                    paper=paper,
+                    gold=gold,
+                    stage=stage,
+                    config=config,
+                    chunk_by_id=chunk_by_id,
                 )
+                records.append(record)
 
-    return records, _summarize(records, config.mode)
+                if on_record is not None:
+                    on_record(record)
+
+    return records, summarize_comparison_records(records, config.mode)
 
 
-def _summarize(records: Sequence[ComparisonRecord], mode: Mode) -> ComparisonRunSummary:
+def summarize_comparison_records(records: Sequence[ComparisonRecord], mode: Mode) -> ComparisonRunSummary:
     records_by_impl: dict[str, list[ComparisonRecord]] = {}
     for record in records:
         records_by_impl.setdefault(record.implementation, []).append(record)

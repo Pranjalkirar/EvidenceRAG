@@ -99,6 +99,6 @@ def test_run_metadata_records_langchain_availability():
         run_id="r1", timestamp="2026-01-01T00:00:00Z", git_commit=None, split="validation",
         mode="retrieval", implementations=("custom",), retrieval_top_k=5, retrieval_candidate_depth=20,
         rrf_k=60, bm25_k1=1.5, bm25_b=0.75, embedding_model="fake", reranker_model="fake",
-        generator_model=None, random_seed=42, max_questions=2, langchain_available=False,
+        generator_model=None, random_seed=42, max_questions=2, max_new_tokens=64, langchain_available=False,
     )
     assert metadata.langchain_available is False

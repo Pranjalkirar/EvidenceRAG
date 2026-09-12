@@ -58,6 +58,7 @@ def _make_metadata() -> ComparisonRunMetadata:
         generator_model="fake-generator",
         random_seed=42,
         max_questions=2,
+        max_new_tokens=64,
         langchain_available=True,
     )
 

@@ -109,6 +109,7 @@ class ComparisonRunMetadata:
     generator_model: Optional[str]
     random_seed: int
     max_questions: Optional[int]
+    max_new_tokens: int
     langchain_available: bool
 
 

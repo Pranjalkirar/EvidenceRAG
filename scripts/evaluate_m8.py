@@ -33,15 +33,21 @@ from __future__ import annotations
 
 import argparse
 import subprocess
-import sys
 import time
+import sys
 from pathlib import Path
 from typing import Optional
 
 from evidencerag.chunking.evidence_map import EvidenceChunkMapping
 from evidencerag.chunking.serialize import load_chunks, load_evidence_mappings
 from evidencerag.comparison.custom_pipeline import CustomPipeline
-from evidencerag.comparison.io import save_run
+from evidencerag.comparison.io import (
+    append_record,
+    load_completed_keys,
+    load_results,
+    save_metadata,
+    save_summary,
+)
 from evidencerag.comparison.runner import ComparisonConfig, run_comparison
 from evidencerag.comparison.schema import ComparisonRunMetadata
 from evidencerag.config import PATHS, SETTINGS
@@ -69,6 +75,12 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Pilot/smoke runs only -- do not use for a reported benchmark.",
+    )
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        default=64,
+        help="End-to-end generation budget per answer (default: 64).",
     )
     parser.add_argument(
         "--output-dir",
@@ -130,6 +142,20 @@ def main() -> int:
         f"for split={args.split!r}"
     )
 
+    run_id = args.run_id or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    output_dir = (
+        (Path(args.output_dir) if args.output_dir else PATHS.experiments_dir / "m8")
+        / run_id
+    )
+    results_path = output_dir / "results.jsonl"
+
+    skip_keys = load_completed_keys(results_path)
+    if skip_keys:
+        print(
+            f"Resuming run {run_id!r}: {len(skip_keys)} question x implementation "
+            f"record(s) already present in {results_path}, skipping them."
+        )
+
     embedder = QwenEmbedder(model_name=SETTINGS.embedding_model)
     reranker = CrossEncoderReranker()
     generator = HFGenerator() if mode == "end_to_end" else None
@@ -142,6 +168,7 @@ def main() -> int:
             embedder=embedder,
             reranker=reranker,
             generator=generator,
+            max_new_tokens=args.max_new_tokens,
             candidate_depth=SETTINGS.retrieval_candidate_depth,
             top_k=SETTINGS.retrieval_top_k,
         )
@@ -159,6 +186,7 @@ def main() -> int:
                 embedder=embedder,
                 reranker=reranker,
                 generator=generator,
+                max_new_tokens=args.max_new_tokens,
                 candidate_depth=SETTINGS.retrieval_candidate_depth,
                 top_k=SETTINGS.retrieval_top_k,
             )
@@ -175,17 +203,6 @@ def main() -> int:
         candidate_depth=SETTINGS.retrieval_candidate_depth,
         max_questions=args.max_questions,
     )
-
-    records, summary = run_comparison(
-        papers=papers,
-        chunks=chunks,
-        evidence_mappings_by_paper=mappings_by_paper,
-        pipelines=pipelines,
-        config=config,
-    )
-
-    run_id = args.run_id or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    output_dir = (args.output_dir or (PATHS.experiments_dir / "m8")) / run_id
 
     metadata = ComparisonRunMetadata(
         run_id=run_id,
@@ -204,11 +221,31 @@ def main() -> int:
         generator_model=generator.model_name if generator is not None else None,
         random_seed=SETTINGS.random_seed,
         max_questions=args.max_questions,
+        max_new_tokens=args.max_new_tokens,
         langchain_available=langchain_available,
     )
 
-    n_written = save_run(output_dir, metadata, records, summary)
-    print(f"\nWrote {n_written} records to {output_dir}")
+    save_metadata(output_dir, metadata)
+
+    records, summary = run_comparison(
+        papers=papers,
+        chunks=chunks,
+        evidence_mappings_by_paper=mappings_by_paper,
+        pipelines=pipelines,
+        config=config,
+        skip_keys=skip_keys,
+        on_record=lambda record: append_record(output_dir, record),
+    )
+
+    all_records = list(load_results(results_path))
+
+    from evidencerag.comparison.runner import summarize_comparison_records
+
+    summary = summarize_comparison_records(all_records, mode)
+    save_summary(output_dir, summary)
+
+    print(f"\nWrote {len(records)} new records to {output_dir}")
+    print(f"Total persisted records: {len(all_records)}")
 
     if args.max_questions is not None:
         print("(--max-questions was set -- this is a pilot/smoke run, not a reportable benchmark.)")
