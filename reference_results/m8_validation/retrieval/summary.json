@@ -1,0 +1,58 @@
+{
+  "implementations": [
+    {
+      "implementation": "custom",
+      "n_questions": 1005,
+      "n_excluded_no_gold_chunks": 117,
+      "recall_at_5": 0.22777537876222087,
+      "recall_at_20": 0.3539303871540714,
+      "mrr_at_5": 0.1843093093093093,
+      "evidence_f1": 0.2418067147206683,
+      "answer_f1": null,
+      "mean_retrieval_latency_s": 0.09867007159104087,
+      "mean_rerank_latency_s": 0.10508564047065433,
+      "mean_generation_latency_s": null,
+      "mean_total_latency_s": 0.20376735373133872
+    },
+    {
+      "implementation": "langchain",
+      "n_questions": 1005,
+      "n_excluded_no_gold_chunks": 117,
+      "recall_at_5": 0.22777537876222087,
+      "recall_at_20": 0.35280426102794527,
+      "mrr_at_5": 0.1844406906906907,
+      "evidence_f1": 0.24258851998008552,
+      "answer_f1": null,
+      "mean_retrieval_latency_s": 0.08829264659403652,
+      "mean_rerank_latency_s": 0.10534768385868938,
+      "mean_generation_latency_s": null,
+      "mean_total_latency_s": 0.19365636248060614
+    }
+  ],
+  "complexity": [
+    {
+      "implementation": "custom",
+      "relevant_loc": 819,
+      "file_count": 12,
+      "custom_component_count": 16,
+      "dependency_additions": [],
+      "notes": [
+        "Counts only orchestration modules (BM25 index, FAISS/dense index, RRF fusion, rerank(), prompt builder, generate_answer(), CustomPipeline) -- excludes the three model-wrapper files (QwenEmbedder/CrossEncoderReranker/HFGenerator), which are shared with the LangChain side, not duplicated by it."
+      ]
+    },
+    {
+      "implementation": "langchain",
+      "relevant_loc": 616,
+      "file_count": 8,
+      "custom_component_count": 7,
+      "dependency_additions": [
+        "langchain-core",
+        "langchain",
+        "langchain-community"
+      ],
+      "notes": [
+        "Counts the entire evidencerag.langchain_impl package -- all of it is integration code on top of the SAME shared model wrappers the custom side uses (no model is loaded twice)."
+      ]
+    }
+  ]
+}
